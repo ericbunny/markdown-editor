@@ -30,6 +30,7 @@
     "lucide-react": "^1.48.0",
     "markmap-lib": "^0.18.12",
     "markmap-view": "^0.18.12",
+    "mermaid": "^12.4.1",
     "pnpm": "^12.6.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"

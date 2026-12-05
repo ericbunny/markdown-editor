@@ -739,6 +739,61 @@ button {
   color: var(--accent);
 }
 
+/* Mermaid 图表：默认图形化，切换按钮在图形与源码之间切换 */
+.visual-editor
+  .milkdown
+  .milkdown-code-block
+  .tools
+  .tools-button-group
+  .preview-toggle-button {
+  opacity: 1;
+}
+
+.visual-editor .milkdown .milkdown-code-block .preview-panel .preview {
+  padding: 4px 0 6px;
+}
+
+.visual-editor .milkdown .milkdown-code-block .preview-panel .preview svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* 源码模式下隐藏图形，保持“图形 / 源码”两种模式互斥 */
+.visual-editor
+  .milkdown
+  .milkdown-code-block
+  .codemirror-host:not(.hidden)
+  + .preview-panel {
+  display: none;
+}
+
+.visual-editor .milkdown .milkdown-code-block .mermaid-preview-error {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--code-bg);
+  color: var(--muted);
+  text-align: left;
+  font-size: 12px;
+}
+
+.visual-editor .milkdown .milkdown-code-block .mermaid-preview-error strong {
+  color: #d64545;
+  font-weight: 600;
+}
+
+.visual-editor .milkdown .milkdown-code-block .mermaid-preview-error pre {
+  margin: 6px 0 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .visual-editor .milkdown .ProseMirror blockquote {
   margin: 0.85em 0;
   padding-top: 0;

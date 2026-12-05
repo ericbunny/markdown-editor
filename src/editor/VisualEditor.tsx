@@ -8,6 +8,7 @@ import {
   applyTextColor,
   configureTextColor,
 } from "./textColor";
+import { renderMermaidPreview, setMermaidTheme } from "./mermaid";
 // 只引浅色基础主题：深色令牌由 App.css 里 .visual-editor .milkdown 的变量映射
 // 跟随 .app-dark 的令牌自动切换。frame.css 与 frame-dark.css 都只定义
 // .milkdown 变量，同时引入会让后加载的 frame-dark 恒生效。
@@ -338,6 +339,10 @@ export const VisualEditor = forwardRef<EditorHandle, VisualEditorProps>(
     }, [onChange]);
 
     useEffect(() => {
+      setMermaidTheme(dark);
+    }, [dark]);
+
+    useEffect(() => {
       if (!rootRef.current) return;
 
       const root = rootRef.current;
@@ -352,6 +357,16 @@ export const VisualEditor = forwardRef<EditorHandle, VisualEditorProps>(
           [CrepeFeature.AI]: false,
         },
         featureConfigs: {
+          [CrepeFeature.CodeMirror]: {
+            // Mermaid 代码块默认显示图形，切换按钮可回到源码编辑。
+            renderPreview: (language, content, applyPreview) =>
+              renderMermaidPreview(language, content, applyPreview),
+            previewOnlyByDefault: true,
+            previewLabel: "图表",
+            previewLoading: "正在渲染图表…",
+            previewToggleText: (previewOnlyMode) =>
+              previewOnlyMode ? "源码" : "图形",
+          },
           [CrepeFeature.TopBar]: {
             headingOptions: [
               { label: "正文", level: null },

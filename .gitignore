@@ -12,6 +12,7 @@ dist
 dist-ssr
 tools
 docs
+data
 *.local
 
 # Editor directories and files
