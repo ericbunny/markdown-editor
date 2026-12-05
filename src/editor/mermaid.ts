@@ -49,6 +49,74 @@ function errorPreview(error: unknown) {
   return `<div class="mermaid-preview-error"><strong>图表渲染失败</strong><pre>${escapeHtml(message)}</pre></div>`;
 }
 
+function collectPoints(element: Element, inverse: DOMMatrix) {
+  const rect = element.getBoundingClientRect();
+  if (!rect.width && !rect.height) return [];
+  return [
+    [rect.left, rect.top],
+    [rect.right, rect.top],
+    [rect.left, rect.bottom],
+    [rect.right, rect.bottom],
+  ].map(([x, y]) => new DOMPoint(x, y).matrixTransform(inverse));
+}
+
+/**
+ * 部分 WebView 里 mermaid 计算出的 viewBox 会小于实际内容（HTML 标签尺寸
+ * 未被计入），导致图表右侧被 SVG 视口裁掉。这里在离屏容器中实测各图元
+ * 的实际包围盒，把 viewBox 扩展到真实内容范围，并让宽度交给 CSS 控制。
+ */
+function normalizeSvg(markup: string) {
+  const host = document.createElement("div");
+  host.style.cssText =
+    "position:absolute;left:-100000px;top:0;width:4000px;height:4000px;visibility:hidden;";
+  host.innerHTML = markup;
+
+  const svg = host.querySelector("svg");
+  const viewBox = svg?.viewBox.baseVal;
+  if (!svg || !viewBox || !viewBox.width || !viewBox.height) return markup;
+
+  document.body.append(host);
+  try {
+    const matrix = svg.getScreenCTM();
+    if (!matrix) return markup;
+    const inverse = matrix.inverse();
+
+    let minX = viewBox.x;
+    let minY = viewBox.y;
+    let maxX = viewBox.x + viewBox.width;
+    let maxY = viewBox.y + viewBox.height;
+
+    svg
+      .querySelectorAll(
+        "foreignObject, rect, circle, ellipse, line, polyline, polygon, path, text, image",
+      )
+      .forEach((element) => {
+        if (element.closest("defs, marker, clipPath, mask, pattern")) return;
+        collectPoints(element, inverse).forEach((point) => {
+          minX = Math.min(minX, point.x);
+          minY = Math.min(minY, point.y);
+          maxX = Math.max(maxX, point.x);
+          maxY = Math.max(maxY, point.y);
+        });
+      });
+
+    if (!Number.isFinite(minX) || maxX <= minX || maxY <= minY) return markup;
+
+    const padding = 2;
+    svg.setAttribute(
+      "viewBox",
+      `${minX - padding} ${minY - padding} ${maxX - minX + padding * 2} ${maxY - minY + padding * 2}`,
+    );
+    svg.setAttribute("width", "100%");
+    svg.removeAttribute("height");
+    // 去掉 mermaid 内联的 max-width，宽度完全由样式表决定。
+    svg.removeAttribute("style");
+  } finally {
+    host.remove();
+  }
+  return host.innerHTML;
+}
+
 async function paint(entry: PreviewEntry) {
   const instance = await loadMermaid();
   renderCount += 1;
@@ -57,7 +125,7 @@ async function paint(entry: PreviewEntry) {
       `mermaid-diagram-${renderCount}`,
       entry.content,
     );
-    entry.applyPreview(svg);
+    entry.applyPreview(normalizeSvg(svg));
   } catch (error) {
     entry.applyPreview(errorPreview(error));
   }

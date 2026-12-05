@@ -754,6 +754,8 @@ button {
 }
 
 .visual-editor .milkdown .milkdown-code-block .preview-panel .preview svg {
+  display: block;
+  width: 100%;
   max-width: 100%;
   height: auto;
 }
