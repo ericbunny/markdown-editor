@@ -44,6 +44,7 @@ import {
   OutlinePanel,
 } from "./editor/OutlinePanel";
 import { VisualEditor } from "./editor/VisualEditor";
+import { WindowControls } from "./WindowControls";
 import "./App.css";
 
 const MarkmapPanel = lazy(() =>
@@ -69,6 +70,10 @@ interface TabContextMenu {
 }
 
 const SETTINGS_KEY = "markdown-editor.settings";
+const ZOOM_KEY = "markdown-editor.zoom";
+const MIN_ZOOM = 0.6;
+const MAX_ZOOM = 2;
+const ZOOM_STEP = 1.1;
 const MARKDOWN_EXTENSIONS = ["md", "markdown", "mdown", "txt"];
 const IMPORT_EXTENSIONS = [
   "doc",
@@ -120,10 +125,22 @@ function loadSettings(): EditorSettings {
     // 将上一版的默认行高迁移到新的紧凑默认值，用户设置的其他值保持不变。
     if (parsed.lineHeight === 1.75)
       parsed.lineHeight = DEFAULT_SETTINGS.lineHeight;
+    // 旧版默认页面宽度（760px / 900px）迁移为铺满内容区，减少两侧留白。
+    if (parsed.pageWidth === "760px" || parsed.pageWidth === "900px")
+      parsed.pageWidth = DEFAULT_SETTINGS.pageWidth;
     return { ...DEFAULT_SETTINGS, ...parsed };
   } catch {
     return DEFAULT_SETTINGS;
   }
+}
+
+function clampZoom(value: number) {
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(value * 100) / 100));
+}
+
+function loadZoom() {
+  const stored = Number(localStorage.getItem(ZOOM_KEY));
+  return Number.isFinite(stored) && stored > 0 ? clampZoom(stored) : 1;
 }
 
 function fileName(path: string | null) {
@@ -141,12 +158,15 @@ function fileExtension(path: string) {
 
 function App() {
   const editorRef = useRef<EditorHandle>(null);
+  const editorShellRef = useRef<HTMLElement>(null);
   const [documents, setDocuments] = useState<DocumentTab[]>([]);
   const [activeDocumentId, setActiveDocumentId] = useState<number | null>(null);
   const [mode, setMode] = useState<EditorMode>(
     () => loadSettings().defaultMode,
   );
   const [dark, setDark] = useState(false);
+  const [zoom, setZoom] = useState(loadZoom);
+  const [shellWidth, setShellWidth] = useState(0);
   const [editorRevision, setEditorRevision] = useState(0);
   const [status, setStatus] = useState("就绪");
   const [outlineOpen, setOutlineOpen] = useState(false);
@@ -195,6 +215,50 @@ function App() {
   useEffect(() => {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   }, [settings]);
+
+  useEffect(() => {
+    localStorage.setItem(ZOOM_KEY, String(zoom));
+  }, [zoom]);
+
+  // 记录编辑区可用宽度（不受缩放影响），供“100% 页面宽度”换算成固定像素。
+  // 固定像素宽度才能让图表在缩放时与文字等比变化，百分比宽度会抵消缩放。
+  useEffect(() => {
+    const shell = editorShellRef.current;
+    if (!shell) return;
+    const observer = new ResizeObserver((entries) => {
+      setShellWidth(entries[0]?.contentRect.width ?? 0);
+    });
+    observer.observe(shell);
+    return () => observer.disconnect();
+  }, []);
+
+  // Ctrl/Cmd + 滚轮整体缩放内容区域，普通滚轮保持滚动。
+  useEffect(() => {
+    const handleWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      const target = event.target;
+      if (!(target instanceof Element) || !target.closest(".editor-shell"))
+        return;
+      event.preventDefault();
+      setZoom((current) =>
+        clampZoom(current * (event.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP)),
+      );
+    };
+    window.addEventListener("wheel", handleWheel, { passive: false });
+    return () => window.removeEventListener("wheel", handleWheel);
+  }, []);
+
+  // Ctrl/Cmd + 0 恢复 100% 缩放。
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key === "0") {
+        event.preventDefault();
+        setZoom(1);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -623,17 +687,25 @@ function App() {
     accent: "var(--accent)",
     red: "#d64545",
   }[settings.boldColor];
+  // 页面宽度为 100% 时换算成固定像素，缩放时正文与图表才能等比变化。
+  const pageWidth =
+    settings.pageWidth === "100%"
+      ? shellWidth > 0
+        ? `${Math.round(shellWidth)}px`
+        : "100%"
+      : settings.pageWidth;
   const appStyle = {
     "--ui-font-size": `${settings.uiFontSize}px`,
     "--editor-font-size": `${settings.editorFontSize}px`,
     "--editor-font-family": fontFamily,
     "--editor-background": settings.backgroundColor ?? "var(--surface)",
     "--editor-line-height": settings.lineHeight,
-    "--editor-page-width": settings.pageWidth,
+    "--editor-page-width": pageWidth,
     "--editor-bold-color": boldColor,
     "--source-font-family": sourceFont,
     "--source-max-height": settings.sourceMaxHeight,
     "--image-max-width": `${settings.imageMaxWidth}%`,
+    "--editor-zoom": zoom,
   } as CSSProperties;
 
   return (
@@ -645,12 +717,14 @@ function App() {
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      <header className="app-header">
-        <div className="brand">
-          <span className="brand-mark" aria-hidden="true">
+      <header className="app-header" data-tauri-drag-region>
+        <div className="brand" data-tauri-drag-region>
+          <span className="brand-mark" aria-hidden="true" data-tauri-drag-region>
             <FileText size={16} />
           </span>
-          <span className="brand-name">{name}</span>
+          <span className="brand-name" data-tauri-drag-region>
+            {name}
+          </span>
           {dirty && <span className="dirty-dot" title="有未保存的更改" />}
         </div>
 
@@ -785,6 +859,7 @@ function App() {
             <Settings />
           </button>
         </nav>
+        <WindowControls hasUnsavedChanges={hasUnsavedDocuments} />
       </header>
 
       <div className="document-tabs" role="tablist" aria-label="打开的文档">
@@ -844,7 +919,7 @@ function App() {
         {activeDocument && outlineOpen && !markmapOpen && (
           <OutlinePanel items={outlineItems} onSelect={selectOutlineItem} />
         )}
-        <section className="editor-shell">
+        <section className="editor-shell" ref={editorShellRef}>
           {!activeDocument ? (
             <div className="empty-workspace">
               <FileText aria-hidden="true" />
@@ -885,6 +960,9 @@ function App() {
         <span className="status-chip">
           {markdown.length.toLocaleString()} 字符
         </span>
+        {zoom !== 1 && (
+          <span className="status-chip">缩放 {Math.round(zoom * 100)}%</span>
+        )}
         <button
           type="button"
           onClick={() => void saveDocument(true)}

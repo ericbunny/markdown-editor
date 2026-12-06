@@ -22,7 +22,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   fontFamily: "default",
   backgroundColor: null,
   boldColor: "default",
-  pageWidth: "760px",
+  pageWidth: "100%",
   lineHeight: 1.6,
   typewriterMode: false,
   sourceFont: "default",

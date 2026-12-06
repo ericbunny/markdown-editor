@@ -208,6 +208,55 @@ button {
   stroke-width: 1.9;
 }
 
+/* 自绘窗口控制：无系统标题栏时由顶栏提供最小化 / 最大化 / 关闭 */
+.app-actions {
+  margin-left: auto;
+}
+
+.window-controls {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  height: 100%;
+  margin-left: 6px;
+  padding-left: 6px;
+  border-left: 1px solid var(--border);
+}
+
+.window-controls button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 30px;
+  border: 0;
+  border-radius: var(--radius);
+  color: var(--text-soft);
+  background: transparent;
+  cursor: pointer;
+}
+
+.window-controls button:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+
+.window-controls button.is-close:hover {
+  color: #fff;
+  background: #e5484d;
+}
+
+.window-controls svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.9;
+}
+
+/* 无系统标题栏，顶栏空白区域用于拖动窗口 */
+.app-header[data-tauri-drag-region] {
+  cursor: default;
+}
+
 .toolbar-separator {
   width: 1px;
   height: 18px;
@@ -604,12 +653,14 @@ button {
   width: min(var(--editor-page-width), 100%);
   min-height: calc(100vh - 160px);
   margin: 0 auto;
-  padding: 48px 24px 160px;
+  padding: 48px 40px 160px;
   outline: none;
   font-family: var(--editor-font-family);
   font-size: var(--editor-font-size);
   line-height: var(--editor-line-height);
   letter-spacing: 0.01em;
+  /* Ctrl/Cmd + 滚轮整体缩放内容（文字、图片、图表一起），内边距同比变化 */
+  zoom: var(--editor-zoom, 1);
 }
 
 .visual-editor .milkdown .ProseMirror > :first-child {
@@ -751,13 +802,88 @@ button {
 
 .visual-editor .milkdown .milkdown-code-block .preview-panel .preview {
   padding: 4px 0 6px;
+  /* 图表按原始尺寸显示，超宽时在本区域内横向滚动，避免整体缩小后文字看不清 */
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .visual-editor .milkdown .milkdown-code-block .preview-panel .preview svg {
   display: block;
-  width: 100%;
-  max-width: 100%;
+  width: auto;
+  max-width: none;
   height: auto;
+  margin: 0 auto;
+  cursor: zoom-in;
+}
+
+/* Mermaid 测量标签尺寸时使用 line-height:1.5，但渲染时 foreignObject 内的
+   HTML 会继承正文 .ProseMirror 的 1.6，导致实际内容高于分配的高度、底部
+   文字被裁。这里把标签行高对齐到测量值，几何与连线都不用动。 */
+.visual-editor .milkdown .milkdown-code-block .preview-panel .preview svg foreignObject,
+.visual-editor .milkdown .milkdown-code-block .preview-panel .preview svg foreignObject * {
+  line-height: 1.5;
+}
+
+/* 点击图表查看原始尺寸大图 */
+.mermaid-zoom-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  display: flex;
+  padding: 28px;
+  background: rgb(16 24 40 / 55%);
+}
+
+.mermaid-zoom-panel {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  padding: 48px 24px 24px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+}
+
+.mermaid-zoom-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  min-width: 0;
+  overflow: auto;
+  text-align: center;
+}
+
+.mermaid-zoom-body svg {
+  flex: none;
+  margin: 0 auto;
+}
+
+.mermaid-zoom-hint {
+  position: absolute;
+  top: 18px;
+  left: 24px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.mermaid-zoom-close {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  background: var(--hover);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.mermaid-zoom-close:hover {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 /* 源码模式下隐藏图形，保持“图形 / 源码”两种模式互斥 */
@@ -1239,6 +1365,7 @@ button {
   height: 100%;
   max-height: var(--source-max-height);
   font-size: var(--editor-font-size);
+  zoom: var(--editor-zoom, 1);
 }
 
 .source-editor .cm-scroller {
@@ -1248,8 +1375,8 @@ button {
 }
 
 .source-editor .cm-content {
-  max-width: 900px;
-  padding: 0 12px;
+  max-width: min(var(--editor-page-width), 100%);
+  padding: 0 20px;
   margin: 0 auto;
 }
 
